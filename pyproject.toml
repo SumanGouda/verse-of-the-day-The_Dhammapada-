@@ -1,0 +1,10 @@
+[project]
+name = "daily-dhamma"
+version = "0.1.0"
+description = "Shows a random Dhammapada verse each day on the laptop home screen."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pillow>=12.3.0",
+    "pypdf>=4.0.0",
+]

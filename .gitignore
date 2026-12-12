@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environments (recreate with `uv sync`)
+.venv/
+venv/
+env/
+
+# Editors and tools
+.vscode/
+.idea/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+
+# Operating system files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Secrets and local settings
+.env
+*.log
+
+# Project: your personal wallpaper and generated images
+assets/background.*
+assets/wallpapers/
+
+# Project: temporary extraction output
+data/raw_text.txt
