@@ -1,4 +1,5 @@
 import ctypes
+import logging
 import sys
 from datetime import date
 from pathlib import Path
@@ -9,6 +10,7 @@ from daily_quotes import get_daily_verse
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 OUTPUT_DIR = BASE_DIR / "assets" / "wallpapers"
+LOG_FILE = BASE_DIR / "assets" / "daily_dhamma.log"
 
 # ---------------------------------------------------------------------------
 # Settings you can tweak
@@ -48,7 +50,7 @@ def get_screen_size() -> tuple[int, int]:
 
 
 def find_background() -> Path | None:
-    """Your original wallpaper, saved as data/background.(png|jpg|jpeg|webp|bmp)."""
+    """Your original wallpaper, saved as assets/background.(png|jpg|jpeg|webp|bmp)."""
     for ext in ("png", "jpg", "jpeg", "webp", "bmp"):
         path = BASE_DIR / "assets" / f"background.{ext}"
         if path.is_file():
@@ -59,7 +61,7 @@ def find_background() -> Path | None:
 def make_background(size: tuple[int, int]) -> Image.Image:
     path = find_background()
     if path is None:
-        print("No assets/background.* found, using a plain dark background.")
+        logging.warning("No assets/background.* found, using a plain dark background.")
         return Image.new("RGB", size, (18, 22, 28))
     img = Image.open(path).convert("RGB")
     return ImageOps.fit(img, size, Image.LANCZOS)   # fill the screen, like Windows "Fill"
@@ -180,9 +182,17 @@ def render(verse: dict, size: tuple[int, int], position: str = POSITION) -> Imag
     return img
 
 
+def get_current_wallpaper() -> Path | None:
+    if sys.platform != "win32":
+        return None
+    buf = ctypes.create_unicode_buffer(520)
+    ctypes.windll.user32.SystemParametersInfoW(0x73, 520, buf, 0)   # SPI_GETDESKWALLPAPER
+    return Path(buf.value) if buf.value else None
+
+
 def set_wallpaper(path: Path) -> None:
     if sys.platform != "win32":
-        print("Not on Windows, so the wallpaper was saved but not applied.")
+        logging.info("Not on Windows, so the wallpaper was saved but not applied.")
         return
     SPI_SETDESKWALLPAPER = 20
     SPIF_UPDATEINI_AND_SENDCHANGE = 3
@@ -194,11 +204,23 @@ def set_wallpaper(path: Path) -> None:
 
 
 def main() -> None:
-    verse = get_daily_verse()
+    # Never replace your wallpaper with a plain dark one if the original is missing
+    if find_background() is None:
+        raise SystemExit("No assets/background.* found. Copy your original wallpaper there first.")
+
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
     # A new filename each day, so Windows never reuses a cached image
     path = OUTPUT_DIR / f"wallpaper_{date.today().isoformat()}.png"
+
+    # Already done today? Then there is nothing to do.
+    # (The scheduled task starts on several triggers, so this runs often.)
+    current = get_current_wallpaper()
+    if path.is_file() and current is not None and current.resolve() == path.resolve():
+        logging.info("Already up to date")
+        return
+
+    verse = get_daily_verse()
     render(verse, get_screen_size()).save(path)
     set_wallpaper(path)
 
@@ -207,8 +229,19 @@ def main() -> None:
         if old != path:
             old.unlink(missing_ok=True)
 
-    print(f"Wallpaper set: Dhammapada {verse['verse_label']}")
+    logging.info("Wallpaper set: Dhammapada %s", verse["verse_label"])
 
 
 if __name__ == "__main__":
-    main()
+    LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    handlers = [logging.FileHandler(LOG_FILE, encoding="utf-8")]
+    if sys.stdout is not None:                 # pythonw (the scheduled task) has no console
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", handlers=handlers)
+
+    logging.info("Started")
+    try:
+        main()
+    except Exception:
+        logging.exception("Failed")
+        raise
